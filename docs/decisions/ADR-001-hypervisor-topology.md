@@ -1,6 +1,6 @@
 # ADR-001 — Hypervisor topology and workload placement
 
-**Status:** Accepted for design — implementation pending
+**Status:** Accepted — PVE-01 foundation implemented; PVE-02 pending
 **Project:** P1 — Automated Hybrid Landing Zone
 **Phase:** 0 — Architecture and documentation
 
@@ -23,7 +23,7 @@ Adopt a two-hypervisor architecture with separated responsibilities.
 ### PVE-01 — Core infrastructure
 
 - Host OPNsense as the primary lab firewall and router.
-- Host the initial VLAN segmentation: DMZ, ADMIN, APP and MANAGEMENT.
+- Host initial VLAN segmentation. The S02 DMZ/ADMIN/APP/MANAGEMENT mapping was superseded by S03 SERVICES (20), TESTS (30), reserved ADMIN (40); see [network](../network.md).
 - Host lightweight infrastructure services and validation workloads.
 - Preserve direct management access through `192.168.137.10/24`.
 

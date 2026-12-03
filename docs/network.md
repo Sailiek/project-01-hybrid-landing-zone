@@ -1,9 +1,9 @@
 # Network Architecture — Automated Hybrid Landing Zone
 
 **Project:** P1 — Automated Hybrid Landing Zone
-**Architecture baseline:** S02 design, updated by S03 implementation.
+**Architecture baseline:** S02 design, updated by S03–S04 implementation.
 
-Status: manually implemented and tested on 28 November 2026 (S03). This is a network foundation, not a completed automated landing zone. Terraform, Ansible, the second hypervisor, DMZ and production-grade management isolation are not yet delivered.
+Status: manually implemented in S03 (28 November 2026), hardened and lifecycle-tested in S04 (3 December 2026). This is a network foundation, not a completed automated landing zone. Terraform, Ansible, the second hypervisor, DMZ and production-grade management isolation are not yet delivered.
 
 ## 1. Purpose and scope
 
@@ -41,7 +41,7 @@ Mint Ethernet: `192.168.137.1/24`; Proxmox: `192.168.137.10/24`, gateway Mint; O
 | PVE-01 | `vmbr0` | `nic0`, `192.168.137.10/24` | Management and WAN transport |
 | PVE-01 | `vmbr1` | No physical port, no host IPv4 | Internal VLAN transport |
 
-The ZBook and PVE-01 are connected directly by Ethernet. Mint provides upstream routing and NAT through `lanshare`. The external Wi-Fi address and subnet are deliberately excluded from the project addressing plan.
+The ZBook and PVE-01 are connected directly by Ethernet. Mint provides upstream routing and NAT through a manually invoked local lifecycle orchestrator; the `lanshare` component manages NAT and compatibility forwarding rules. The external Wi-Fi address and subnet are deliberately excluded from the project addressing plan.
 
 ## 3. Segmentation decisions
 
@@ -87,7 +87,7 @@ Mint uses explicit routes to each internal /24 via 192.168.137.20. Workloads use
 
 Unbound listens on port 53; both workloads resolve names through their local gateway. DNSSEC is enabled in the UI; validation of DNSSEC behavior and ACL hardening are pending. Dnsmasq also listens on 53053; dependency review is pending. The old DHCP range was identified; its removal was not independently confirmed. NTP synchronization is currently blocked for workloads and needs a central time service configuration.
 
-The runtime routes on Mint were removed at session shutdown; their persistence is pending. The packet path for outbound traffic is workload → VLAN → OPNsense → WAN/management subnet → Mint → Wi-Fi → Internet. Double NAT is acceptable for the initial outbound-only lab but complicates inbound access and troubleshooting. Internet access must not imply unrestricted access to management services. PVE-02 outbound routing and filtering remain to be designed.
+Mint routes are deliberately runtime-only: the local orchestrator recreates them on demand via OPNsense WAN and removes them on stop. IPv4 forwarding and restrictive boot-time guard configuration persist; NAT and lab routes do not. Double start/stop and a route-conflict rollback were tested. The packet path for outbound traffic is workload → VLAN → OPNsense → WAN/management subnet → Mint → Wi-Fi → Internet. Double NAT is acceptable for the initial outbound-only lab but complicates inbound access and troubleshooting. Internet access must not imply unrestricted access to management services. PVE-02 outbound routing and filtering remain to be designed.
 
 ## 6. PVE-02 Networking — Planned
 
@@ -124,7 +124,7 @@ The final design must define the exact routing path between PVE-01 and PVE-02 wi
 
 ## 7. Traffic policy
 
-### Current S03 IPv4 policy
+### OPNsense IPv4 policy (S03, regression-tested in S04)
 
 | Source | Destination | Policy / status |
 |---|---|---|
@@ -137,7 +137,7 @@ The final design must define the exact routing path between PVE-01 and PVE-02 wi
 | ADMIN | Other networks | No explicit allow policy; workload validation pending |
 | Unsolicited inbound | Internal workloads | Deny by default; no comprehensive external test claimed |
 
-Stateful replies to authorized connections are allowed. See [security.md](security.md) for rule details and test evidence. Local protection of Mint and PVE remains incomplete; the PVE firewall was disabled after a lockout and access recovery.
+Stateful replies to authorized connections are allowed. See [security.md](security.md) for rule details and test evidence. S04 added independent Mint input/forwarding controls and re-enabled the PVE host firewall with timed recovery. See [security](security.md).
 
 ### Future service policy — not implemented
 
@@ -167,29 +167,29 @@ tap130i0          30 PVID Egress Untagged
 
 OPNsense routing table contained `default 192.168.137.1 ... vtnet0` and all three connected VLAN /24s. The former 10.0.0.0/24 route was absent after cleanup. Both VMs booted with the expected IP and default gateway via Cloud-init. ARP resolution to the local gateway succeeded even before ICMP was allowed.
 
-See [security policy and test results](security.md) and [manual deployment and recovery](deployment.md). IPv6 end-to-end security, native VLAN removal, cold boot reproducibility and independent host firewalls remain open.
+See [security policy and test results](security.md) and [manual deployment and recovery](deployment.md). IPv6 end-to-end security and native VLAN removal remain open. Host protection and host-level restart persistence were tested in S04; workload connectivity after reboot was not repeated.
 
 ## 9. Network validation plan
 
-| Requirement | S03 status |
+| Requirement | S03/S04 status |
 |---|---|
-| PVE-01 reachable from Mint | Passed; access recovered after firewall rollback |
+| PVE-01 reachable from Mint | Passed; fresh SSH and HTTPS after restart with firewall enabled |
 | Workloads reach their own gateway | Passed for VLANs 20 and 30; VLAN 40 pending |
 | Inter-VLAN routing with explicitly authorized traffic | Passed using temporary SERVICES-to-TESTS SSH rule; rule disabled afterward |
 | Prohibited inter-VLAN flows blocked | Passed for tested ICMP and TCP flows between VLANs 20 and 30 |
 | Approved outbound web traffic | Passed on both Debian VMs |
-| Unauthorized workload access to Mint and PVE | Passed for tested IPv4 flows through OPNsense; independent host protection pending |
-| PVE-01 management independent of OPNsense | Architectural design; dedicated cold-start/shutdown test pending |
+| Unauthorized workload access to Mint and PVE | Passed for tested IPv4 flows; independent host controls added and sampled |
+| PVE-01 management independent of OPNsense | Passed with OPNsense stopped, including after PVE and Mint restarts |
 | PVE-02 management access | Pending deployment |
 | PVE-02 access to authorized PVE-01 services | Pending deployment |
 | Packet path matches architecture | Routing, VLAN membership and NAT configuration checked; full packet capture not performed |
-| Persistence after restart | Pending |
+| Persistence after restart | Host configuration and network lifecycle passed; workload post-reboot regression pending |
 
 Record expected and observed results and relevant evidence for each future test.
 
 ## 10. Open items and next steps
 
-**Immediate (S04):** controlled restart, verify persistence, tested automatic rollback before firewall changes, independent Proxmox and Mint firewall protection, persistent Mint routes and reproducible `lanshare` lifecycle. The last confirmed PVE firewall state was `disabled/stopped`; `lanshare` was inactive after shutdown, but Mint IPv4 forwarding remained enabled. Preserve Docker and libvirt networking.
+**S04 delivered:** tested timed PVE rollback, host management firewall, persistent Mint input and forwarding guards, manually activated route/NAT lifecycle, conflict rollback, Docker connectivity and host restart checks. See [validation](../tests/network-validation.md). Full KVM guest and console regression remain pending.
 
 **Further network validation:** residual native VLAN 1, IPv6 policy, ADMIN VLAN workload tests, DNS ACL and DNSSEC validation, DHCP/Dnsmasq review, centralized NTP, secure external configuration backups.
 

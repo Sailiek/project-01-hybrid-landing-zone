@@ -1,10 +1,10 @@
-# Manual network deployment and recovery (S03)
+# Manual network deployment and recovery (S03–S04)
 
 This is the observed manual foundation for future IaC, not a turnkey installer. Adapt to existing configuration and verify before applying changes. Preserve recovery access. No secrets belong in Git.
 
 ## Prerequisites
 
-PVE 9.x with a Debian cloud-init template (9000, local-lvm, guest agent installed), OPNsense VM 101, Mint with configured Ethernet/Wi-Fi and existing `lanshare` utility. Actual version observed for OPNsense: 26.7.4_1. Review [network](network.md) and [security](security.md).
+PVE 9.x with a Debian cloud-init template (9000, local-lvm, guest agent installed), OPNsense VM 101, Mint with configured Ethernet/Wi-Fi and local network lifecycle utilities (S04). Actual version observed for OPNsense: 26.7.4_1. Review [network](network.md) and [security](security.md).
 
 ## Initial configuration sequence
 
@@ -45,20 +45,23 @@ PubkeyAuthentication yes
 
 On PVE use `PermitRootLogin prohibit-password` instead. Validate `sshd -t`, `sshd -T`, reload `ssh`, and test a fresh session before closing the original. This changes SSH authentication, not web GUI authentication.
 
-## Operational start/stop (existing lab)
+## Operational start/stop (existing lab, S04)
 
-On Mint start existing `lanshare` and verify status. Power on PVE, check its SSH and GUI, start VM 101, wait for working OPNsense WAN and administration. Add runtime routes on Mint (fish):
+The commands below assume the locally installed, root-owned workstation tools and matching configuration. These machine-specific scripts and raw configurations are maintained privately; this is an operational description, not a public installer.
 
-```fish
-for vlan in 20 30 40
-    sudo ip route replace 192.168.$vlan.0/24 via 192.168.137.20 dev enp0s31f6
-end
-```
+1. Power on PVE-01; verify direct SSH and web management from Mint with the lab isolated.
+2. On Mint run `homelab start`, then `homelab status`. Expect active lab guard, configured NAT/forwarding and 3/3 routes.
+3. On PVE start `qm start 101`; wait for OPNsense initialization and check its console or authorized management access. WAN ICMP from Mint is intentionally not required.
+4. Start `qm start 120` and `qm start 130` in order; verify guest addresses and routes, SSH using the correct workload identity, HTTPS and representative denied flows.
+5. Shut down workloads first (`qm shutdown 120 --timeout 60`, `qm shutdown 130 --timeout 60`); verify stopped. Then shut down 101 and verify stopped. Optionally power off PVE.
+6. On Mint run `homelab stop` and `homelab status`: guard isolated, no NAT rules, 0/3 routes. Confirm Mint Internet and direct PVE administration remain available if PVE is powered on.
 
-Start 120 and 130 sequentially, check guest status and reconnect. Verify gateway, DNS, HTTP/HTTPS, management blocks and inter-VLAN blocks. This exact cold-start sequence has not yet been tested end-to-end.
-
-Shutdown on PVE: `qm shutdown 120 --timeout 60`, `qm shutdown 130 --timeout 60`, verify stopped; then `qm shutdown 101 --timeout 60`, verify stopped. Optionally `systemctl poweroff` on PVE. Delete the three runtime routes on Mint and execute `lanshare stop`, `lanshare status`; verify local Internet remains working. Do not flush Docker/libvirt rules. Do not force shutdown without diagnosis.
+`homelab start` closes the guard, creates routes, configures NAT/forwarding and opens the restricted guard last. On command failure it attempts cleanup; `stop` closes the guard first. The orchestrator uses a lock for its own operations. Direct component calls are not covered by that lock. The route marker is local protocol 99; conflicting main-table routes are refused rather than overwritten. Runtime routes and NAT are intentionally not restored at boot.
 
 ## Recovery / resource constraints
 
-S03 final PVE firewall state: disabled/stopped with the broad DROP rule disabled. The host firewall is not validated. Before future activation establish and test timed rollback plus an independent recovery path. Inspect generated rules and counters, not only GUI. Preserve private backups outside Git. Thin pool reported 3.93% data and 1.25% metadata used before VM startup; logical volumes are overprovisioned. Monitor pool and RAM; 2.6 GiB available immediately after startup is a point-in-time measurement, not guaranteed capacity.
+S04 PVE firewall is enabled/running. Before future high-risk modifications, prepare verified copies of cluster and host rules, a root-owned restore/reload script and a timed rollback independent of the current SSH session. Test the timer, inspect generated chain order, use a fresh connection, test negative flows, then cancel rollback. Verify backup files and service logs. A first-position DROP was deliberately tested and recovered via timed rollback. Keep external private backups and an independent recovery path; the local copies alone do not cover disk loss.
+
+Mint guard services start with restrictive policies; do not enable or reload a ruleset-flushing service or flush Docker/libvirt tables. Check actual nftables rules in addition to service status. If lifecycle startup fails, inspect component status, routes and tagged rules; resolve only the relevant conflict and retry. Rollback is best effort, not a guarantee under all failures.
+
+Monitor RAM and LVM-thin data/metadata; S03 pre-start observation was 3.93% data and 1.25% metadata used, not a current capacity guarantee. Full post-reboot workload and libvirt guest regression remain pending. See [validation](../tests/network-validation.md).

@@ -1,8 +1,8 @@
 # Architecture — Automated Hybrid Landing Zone
 
 **Project:** P1 — Automated Hybrid Landing Zone
-**Status:** Design phase — partially deployed
-**Architecture baseline:** S02
+**Status:** PVE-01 network foundation implemented and validated; IaC and PVE-02 pending
+**Architecture baseline:** S02 design, S03–S04 implementation
 **Related decision:** [ADR-001 — Hypervisor topology and workload placement](decisions/ADR-001-hypervisor-topology.md)
 
 ## 1. Overview
@@ -38,7 +38,7 @@ The ZBook connects to an external network over Wi-Fi and to PVE-01 through a dir
 
 The external Wi-Fi network is considered an **environment-dependent upstream connection**. Its IP address, subnet and gateway may change without affecting the internal homelab addressing plan.
 
-Internet sharing is managed through a local script named `lanshare`, which enables routing and NAT between the direct Ethernet network and the available upstream connection.
+IPv4 forwarding remains enabled for local virtualization. A private workstation orchestrator (`homelab`) coordinates routes, NAT and a dedicated forwarding guard. Boot defaults to isolated lab mode; workstation input filtering is persistent. See [ADR-002](decisions/ADR-002-network-security.md).
 
 The ZBook is also the primary workstation used for SSH administration, infrastructure development and Git operations.
 
@@ -62,11 +62,13 @@ The physical hypervisor currently has two Linux bridges:
 | `vmbr0` | Physical interface `nic0`, static IP `192.168.137.10/24` | Physical management and upstream connectivity |
 | `vmbr1` | No physical interface, no IPv4 address | Internal virtual networking |
 
-The two existing virtual machines are:
+The existing virtual machines are:
 
 | VMID | Name | Allocated RAM | Virtual disk | Current state |
 |---|---|---|---|---|
 | 101 | OPNsense | Up to 3 GiB | 50 GB | Stopped |
+| 120 | vm-services-01 | 1 GiB | 40 GB | Stopped |
+| 130 | vm-tests-01 | 1 GiB | 40 GB | Stopped |
 | 9000 | Debian template | 2 GiB configured | 40 GB | Stopped |
 
 OPNsense VM 101 currently has two virtual network interfaces:
@@ -74,7 +76,7 @@ OPNsense VM 101 currently has two virtual network interfaces:
 - `net0` connected to `vmbr0`.
 - `net1` connected to `vmbr1`.
 
-The target OPNsense WAN, VLAN interfaces, routing and firewall configuration have not yet been validated.
+OPNsense WAN and VLAN interfaces, IPv4 routing and representative firewall flows were validated in S03–S04. VLAN 40 is reserved and lacks a workload test.
 
 ### 2.3. Virtualization environment on the ZBook
 
@@ -90,40 +92,7 @@ The existing libvirt default network does not automatically define the final man
 
 ## 3. Existing Network Architecture — AS-IS
 
-```text
-               External network / Internet
-                           |
-                      Wi-Fi uplink
-                  (dynamic addressing)
-                           |
-                 HP ZBook / Linux Mint
-                           |
-                     Routing + NAT
-                       (lanshare)
-                           |
-                   Ethernet interface
-                     192.168.137.1
-                           |
-                    Direct Ethernet
-                           |
-                     PVE-01 / vmbr0
-                     192.168.137.10
-                           |
-                +----------+----------+
-                |                     |
-           OPNsense net0       Internal vmbr1
-                |                     |
-                +------ OPNsense -----+
-                          net1
-
-                 OPNsense currently stopped
-```
-
-This diagram documents the observed infrastructure, not an operational segmented landing zone.
-
-The upstream Wi-Fi configuration is intentionally excluded from the addressing plan because it is external, dynamic and not controlled by the project.
-
-The direct Ethernet management subnet is part of the documented local infrastructure and remains stable independently of the upstream network.
+See the [implemented topology and addressing](network.md). Mint connects directly to PVE-01 on a shared management/WAN segment; OPNsense connects to the internal VLAN-aware bridge. SERVICES and TESTS have validation workloads. The physical management path remains available without OPNsense or Internet sharing. Mint input protection and lab forwarding isolation are independent of OPNsense; PVE-01 has its own management firewall. The upstream Wi-Fi addressing is environment-dependent.
 
 ## 4. Target Architecture — TO-BE
 
@@ -140,18 +109,17 @@ PVE-01 will host:
 - Lightweight administration and infrastructure services.
 - Initial validation workloads.
 
-The planned internal zones are:
+The implemented internal zones are:
 
-| VLAN | Zone | Planned subnet |
+| VLAN | Zone | Subnet |
 |---|---|---|
-| 10 | DMZ | `10.10.10.0/24` |
-| 20 | ADMIN | `10.10.20.0/24` |
-| 30 | APP | `10.10.30.0/24` |
-| 99 | MANAGEMENT | `10.10.99.0/24` |
+| 20 | SERVICES | `192.168.20.0/24` |
+| 30 | TESTS | `192.168.30.0/24` |
+| 40 | ADMIN (reserved) | `192.168.40.0/24` |
 
-These VLANs will be implemented and tested during a later networking phase.
+The S02 addressing proposal is superseded; future DMZ and application roles require design review.
 
-The physical management network `192.168.137.0/24` remains separate from the internal MANAGEMENT VLAN.
+The physical management network `192.168.137.0/24` remains separate from the internal workload VLANs.
 
 This separation preserves an administration path to PVE-01 that does not depend on OPNsense routing or firewall configuration.
 
@@ -272,18 +240,9 @@ Services may be activated on demand to reduce resource usage.
 
 ## 8. Pending Implementation and Validation
 
-The following items are **not yet operational**:
+Delivered: initial VLAN segmentation, two Debian validation workloads, restricted management, host-level IPv4 protections, manually invoked network lifecycle and tested rollback scenarios. Host configuration and network lifecycle were checked after sequential physical host restarts.
 
-- VLAN-aware bridge configuration.
-- OPNsense VLAN interfaces and firewall policies.
-- Inter-VLAN routing.
-- PVE-02 deployment.
-- PVE-01/PVE-02 Layer 3 workload interconnection.
-- Terraform-based VM provisioning.
-- Ansible configuration management.
-- Network isolation and firewall validation tests.
-
-No architecture diagram or documentation statement should imply that these components have already been successfully deployed.
+Pending: PVE-02 and controlled L3 interconnection, Terraform provisioning, Ansible configuration, automated regression tests, full IPv6 and native VLAN review, ADMIN workload, complete libvirt guest regression, workload revalidation after reboot, external backup/recovery. See [validation record](../tests/network-validation.md) for precise coverage. No full landing zone deployment or production security assurance is claimed.
 
 ## 9. Related Documentation
 

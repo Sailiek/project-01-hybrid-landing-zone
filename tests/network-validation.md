@@ -1,0 +1,55 @@
+# Network validation — S04 (2026-12-03)
+
+Manual observations from the existing PVE-01 lab, not an automated suite. PASS means the expected outcome was observed for the sampled flow; timeout does not alone identify the blocking device.
+
+## Host and lifecycle tests
+
+| Test | Expected / observed | Result |
+|---|---|---|
+| Timed rollback independent of SSH | Timer executed after session closed | PASS |
+| PVE injected first DROP | Fresh SSH timeout; existing session retained | PASS |
+| PVE timed restore | Fresh SSH succeeds; saved configuration diff empty; firewall enabled | PASS |
+| Mint → PVE | Fresh SSH succeeds; HTTPS GET 200 | PASS |
+| Mint → PVE TCP 111 | Timeout; DROP counter increased during initial test | PASS |
+| PVE → Mint temporary HTTP 8888 | Local Mint GET works; remote timeout; DROP counter increased | PASS |
+| Lab guard inactive, NAT configured | PVE public ICMP 100% loss; direct admin available | PASS |
+| Lab guard active | PVE public ping and HTTPS work; upstream private gateway ping blocked | PASS |
+| Guard counters (initial active test) | 3 private destination drops, 19 outbound accepts, 17 return accepts | PASS |
+| Double lifecycle start | Exit 0; three routes and three tagged iptables rules | PASS |
+| Double lifecycle stop | Exit 0; routes and tagged rules absent; forwarding remains 1 | PASS |
+| Foreign blackhole route conflict | Start exit 1; rollback leaves guard isolated, no owned routes/NAT; foreign route retained | PASS |
+| Remove conflict and retry | Start exit 0 | PASS |
+| Docker temporary Alpine container | DNS and HTTPS successful, including after Mint reboot | PASS |
+
+## Workload regression before host restarts
+
+Both Debian VMs booted with expected IPv4 configuration and gateway. SSH from Mint using configured workload aliases succeeded. The direct-IP authentication failure was resolved using the correct existing client identity, without changing guest configuration.
+
+| Flow | Probe | SERVICES | TESTS |
+|---|---|---|---|
+| Workload → public Internet | HTTPS | 200 | 200 |
+| Workload → public IP | ICMP | 100% loss | 100% loss |
+| Workload → Mint/PVE | ICMP | 100% loss | 100% loss |
+| Workload → PVE | TCP 22 / HTTPS 8006 | Timeout / timeout | Timeout / timeout |
+| Workload → peer VLAN | ICMP / TCP 22 | 100% loss / exit 124 | 100% loss / exit 124 |
+| Workload → upstream gateway | ICMP / TCP 53 | 100% loss / exit 124 | 100% loss / exit 124 |
+
+TCP probes used `timeout 3 bash -c 'echo > /dev/tcp/HOST/PORT'`; exit 124 means deadline exceeded. OPNsense pflog confirmed incoming WAN ICMP from Mint blocked. Later Mint forwarding counters showed 498 outbound and 482 return accepts, no private destination drops in that sample; the exact blocker for each workload probe was not individually traced.
+
+## Persistence
+
+VMs shut down cleanly, network lifecycle stopped; PVE rebooted first, Mint second.
+
+| Check | Observation |
+|---|---|
+| PVE restart | Uptime reset; bridge addresses/default route and firewall files retained; enabled/running |
+| PVE management | Fresh SSH succeeds, HTTPS GET 200 (HEAD returned 501), TCP 111 timeout |
+| Mint restart | Ethernet address/default route retained, IPv4 forwarding 1 |
+| Mint guards | Both enabled/active, both tables present, INPUT policy DROP, lab isolated |
+| Default lab state | No configured NAT or lab routes; PVE Internet ping fails; Mint Internet and SSH work |
+| Post-reboot lifecycle | Start restores routes/NAT and public connectivity; private gateway ping blocked; stop restores isolation and cleans rules/routes |
+| Final state | PVE reachable; OPNsense and workloads stopped; lab isolated |
+
+## Coverage limits
+
+No exhaustive firewall verification, automated suite, external-source unsolicited traffic test, full IPv6 test, ADMIN VM test, post-reboot workload regression or full KVM guest regression. PVE console functionality and direct negative probes from OPNsense after S04 remain to be checked. Conflict recovery was tested before NAT installation, not at every possible failure point or after abrupt termination. Private backups exist locally; external restoration is pending.

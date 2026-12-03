@@ -1,6 +1,6 @@
 # Security policy and validation
 
-Status: initial IPv4 policy implemented and tested on 28 November 2026. Host-level defense in depth is incomplete. This is not a production security certification.
+Status: initial IPv4 policy implemented on 28 November 2026; independent host controls and representative regression tests added on 3 December 2026. This is not a production security certification.
 
 ## Administration
 
@@ -24,7 +24,7 @@ For each of SERVICES and TESTS, inbound IPv4 quick rules, in order (source = cor
 
 Logging enabled for custom rules. `WEB_PORTS`: 80, 443. `PRIVATE_NETWORKS`: 10/8, 172.16/12, 192.168/16. `NON_PUBLIC_NETWORKS`: PRIVATE_NETWORKS, WAN network, 0/8, 100.64/10, 127/8, 169.254/16, 224/4, 240/4. This list is deliberately not exhaustive; it does not guarantee every permitted destination is globally routable. No new ADMIN rule was added. This is port/IP filtering, not application-aware filtering; DoH and tunneling over permitted ports remain possible.
 
-## Validation record
+## S03 validation record (historical)
 
 Results below are transcribed from observed terminal output, not an automated test suite. PASS/BLOCK describe observed behavior, not exhaustive proofs.
 
@@ -53,9 +53,28 @@ A temporary SERVICES rule allowed TCP 22 from 192.168.20.10/32 to 192.168.30.10/
 
 `pfctl -sn` showed automatic WAN NAT rules for all three VLAN networks to `(vtnet0:0)`, with source port range 1024:65535, plus automatic ISAKMP rules. VLAN 20 and 30 Internet connectivity was tested; VLAN 40 was not.
 
+## S04 — Independent host protection
+
+### PVE-01
+
+Datacenter firewall enabled with input DROP/output ACCEPT. A trusted management /32 is used in explicit host rules on vmbr0: TCP 22, TCP 8006 and ICMP from Mint, followed by a logged DROP. The legacy backend is retained. Generated chain order was inspected; the final DROP precedes later automatic management allowances. Loopback and established traffic are handled by generated rules. This is not anti-spoofing on the shared L2 network.
+
+Before modifying rules, a systemd transient timer was tested independently of SSH. Private copies of the cluster and host configuration and a restore/reload script were prepared. A deliberate first-position DROP reproduced loss of fresh SSH while an existing session survived; timed restore returned the known-good restrictive policy. File diffs and fresh SSH confirmed recovery. This reproduces a plausible S03 failure mechanism, not definitive historical causation.
+
+### Linux Mint
+
+Separate nftables tables: `inet mint_guard` (INPUT, default DROP) and `inet lab_guard` (FORWARD, default ACCEPT outside the lab interface). Input exceptions cover loopback, established/related, Wi-Fi DHCP replies, ICMP/ICMPv6 and scoped libvirt DNS/DHCP; invalid and remaining unsolicited input are dropped. A temporary HTTP listener was reachable locally but not from PVE; counters increased. Both guards are loaded by dedicated systemd services without flushing unrelated tables.
+
+The lab guard defaults to dropping transit in both directions involving the lab Ethernet. Active mode allows IPv4 from the WAN/management subnet toward the Wi-Fi uplink and established/related replies; it drops invalid packets, outbound RFC1918/link-local destinations and other lab transit. It does not filter Mint-originated traffic or same-L2 switching. This destination list is not an exhaustive public-address allowlist. OPNsense separately restricts workload egress to web ports and local DNS. No unsolicited inbound lab forwarding is authorized by the guard; external-origin negative testing remains pending.
+
+IPv4 forwarding persists for Docker/libvirt; NAT is not a security policy. Compatibility rules in DOCKER-USER (or FORWARD fallback) and MASQUERADE are installed only on demand. The stock nftables service is not used because its ruleset flush would interfere with other managers. Docker DNS/HTTPS was verified before and after restart; full libvirt guest validation remains pending.
+
 ## Known limitations and next security milestone
 
-- Proxmox native firewall activation initially preserved connectivity but allowed OPNsense to reach PVE 22/8006. The generated `management` IPSet included both the auto-detected local /24 and the Mint /32. An attempted broad DROP rule was placed first in the actual host rule list, causing new SSH connections to fail. Firewall was stopped and persistently disabled; SSH/GUI recovered. Do not claim independent PVE host filtering is delivered.
-- Mint UFW is inactive; input and forward chains observed with ACCEPT policy. Docker/libvirt/lanshare rules coexist. Independent workstation input and forwarding protections are not delivered. Do not flush existing rules or enable UFW blindly.
-- Native VLAN 1 remains on trunk, ADMIN has no test VM, IPv6 scope is not fully validated, NTP clients are unsynchronized. Routes on Mint are runtime-only. Cold boot and full reproducibility tests remain pending.
-- Next: verified rollback before host firewall changes, inspect generated rules and order, constrain Wi-Fi-to-lab forwarding and local input, test non-regression and persistence. Physical keyboard recovery is unreliable; do not rely solely on it.
+- IPv6 link-local addresses remain on PVE bridges; full IPv6, native VLAN 1, ADMIN, anti-spoofing and management/WAN separation require review.
+- PVE root key-only SSH remains; web/VM console functionality beyond sampled HTTPS access and direct negative tests from OPNsense after S04 are not fully retested.
+- Host recovery requires external backups and an independent recovery path; abrupt process termination and late partial failures of the workstation orchestrator are not tested.
+- DNS ACL/DNSSEC, DHCP/Dnsmasq, NTP, and full KVM guest and workload post-reboot regression remain pending.
+- Fixed interface names and Docker-chain compatibility are local constraints. No stock ruleset flush; no claim of production-grade security.
+
+See [ADR-002](decisions/ADR-002-network-security.md) and [S04 validation](../tests/network-validation.md).
