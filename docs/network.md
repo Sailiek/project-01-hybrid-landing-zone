@@ -1,112 +1,93 @@
 # Network Architecture — Automated Hybrid Landing Zone
 
 **Project:** P1 — Automated Hybrid Landing Zone
+**Architecture baseline:** S02 design, updated by S03 implementation.
 
-**Status:** Design phase — implementation pending
+Status: manually implemented and tested on 28 November 2026 (S03). This is a network foundation, not a completed automated landing zone. Terraform, Ansible, the second hypervisor, DMZ and production-grade management isolation are not yet delivered.
 
-**Architecture baseline:** S02
+## 1. Purpose and scope
 
-## 1. Purpose
+This document defines addressing, segmentation, routing and connectivity requirements, distinguishing implemented infrastructure from future design. Related documents: [architecture overview](architecture.md), [security policy](security.md), [deployment](deployment.md) and [ADR-001 — Hypervisor topology](decisions/ADR-001-hypervisor-topology.md).
 
-This document defines the network addressing, segmentation, routing principles and connectivity requirements of the homelab.
+## 2. Implemented topology
 
-It distinguishes existing infrastructure from planned components and identifies networking decisions that require implementation and testing.
+```mermaid
+flowchart TD
+  Internet((Internet)) --- WiFi[Wi-Fi uplink]
+  WiFi --- Mint[Linux Mint: NAT + administration]
+  Mint --- B0[vmbr0 — 192.168.137.0/24]
+  B0 --- PVE[Proxmox management .10]
+  B0 --- FW[OPNsense WAN .20]
+  FW ---|802.1Q trunk 20/30/40| B1[vmbr1 VLAN-aware]
+  B1 ---|access 20| S[Services .20.10]
+  B1 ---|access 30| T[Tests .30.10]
+  B1 ---|VLAN 40| A[Admin reserved — no workload]
+```
 
-Related documents:
+Mint Ethernet: `192.168.137.1/24`; Proxmox: `192.168.137.10/24`, gateway Mint; OPNsense WAN: `192.168.137.20/24`, gateway Mint. The physical link between Mint and PVE carries the management/WAN segment. `vmbr1` is an internal software bridge, with no physical port or host IPv4 address. The management segment is shared with the firewall WAN; it is not an isolated management VLAN.
 
-- [Architecture overview](architecture.md)
-- [Security architecture](security.md)
-- [ADR-001 — Hypervisor topology](decisions/ADR-001-hypervisor-topology.md)
+| Zone | VLAN | Subnet | Gateway | Test workload |
+|---|---:|---|---|---|
+| SERVICES | 20 | 192.168.20.0/24 | 192.168.20.1 | VM 120, .10 |
+| TESTS | 30 | 192.168.30.0/24 | 192.168.30.1 | VM 130, .10 |
+| ADMIN | 40 | 192.168.40.0/24 | 192.168.40.1 | Reserved, untested |
 
-## 2. Existing Physical Network — AS-IS
+### Physical interfaces and bridges
 
-| Device | Interface | Address | Role |
+| Device | Interface | Address / attachment | Role |
 |---|---|---|---|
 | Linux Mint | `enp0s31f6` | `192.168.137.1/24` | Ethernet gateway |
-| PVE-01 | `vmbr0` | `192.168.137.10/24` | Physical management |
 | Linux Mint | `wlp0s20f3` | Dynamic | Internet uplink |
+| PVE-01 | `vmbr0` | `nic0`, `192.168.137.10/24` | Management and WAN transport |
+| PVE-01 | `vmbr1` | No physical port, no host IPv4 | Internal VLAN transport |
 
-The ZBook and PVE-01 are connected directly through Ethernet.
+The ZBook and PVE-01 are connected directly by Ethernet. Mint provides upstream routing and NAT through `lanshare`. The external Wi-Fi address and subnet are deliberately excluded from the project addressing plan.
 
-PVE-01 currently uses:
+## 3. Segmentation decisions
 
-- Default gateway: `192.168.137.1`
-- Management network: `192.168.137.0/24`
-- Internet access: routing/NAT through Linux Mint using `lanshare`
+The S03 VLAN allocation replaces the S02 initial addressing proposal for the current implementation. The former proposal is retained below for historical traceability only; it is not an active or approved future allocation.
 
-The external Wi-Fi IP address and subnet are deliberately excluded from the project addressing plan.
-
-### Existing Proxmox bridges
-
-| Bridge | Physical attachment | Current state | Intended use |
+| Former VLAN | Former zone | Former subnet | Former gateway |
 |---|---|---|---|
-| `vmbr0` | `nic0` | Operational | Physical management and upstream connectivity |
-| `vmbr1` | None | Internal, no IPv4 | Virtual laboratory network |
+| 10 | DMZ | 10.10.10.0/24 | 10.10.10.1 |
+| 20 | ADMIN | 10.10.20.0/24 | 10.10.20.1 |
+| 30 | APP | 10.10.30.0/24 | 10.10.30.1 |
+| 99 | MANAGEMENT | 10.10.99.0/24 | 10.10.99.1 |
 
-The current configuration does not enable VLAN-aware mode on `vmbr1`.
+Future DMZ, application and management requirements remain in scope for design review; their final VLAN IDs and subnets must be reconciled with S03 before deployment. Physical PVE management remains outside the internal VLANs. ADMIN VLAN 40 is reserved and has no test workload.
 
-## 3. Network Segmentation — TO-BE
+- Assign workloads to zones according to function and trust requirements.
+- Route and filter inter-VLAN flows through OPNsense.
+- Same-VLAN traffic can be switched locally without traversing OPNsense; host or hypervisor controls may be required.
+- Explicitly authorize connectivity according to service requirements.
+- Preserve PVE-01 management access independently of OPNsense.
+- No physical managed switch is required for the initial virtual segmentation; extending L2 VLANs to PVE-02 is not planned initially.
 
-The following VLANs are defined by the Project 1 requirements.
+## 4. Hypervisor configuration
 
-| VLAN ID | Zone | Subnet | Planned gateway | Purpose |
-|---|---|---|---|---|
-| 10 | DMZ | `10.10.10.0/24` | `10.10.10.1` | Exposed services and reverse proxies |
-| 20 | ADMIN | `10.10.20.0/24` | `10.10.20.1` | Bastion and administration services |
-| 30 | APP | `10.10.30.0/24` | `10.10.30.1` | Internal applications |
-| 99 | MANAGEMENT | `10.10.99.0/24` | `10.10.99.1` | Internal workload management |
+Relevant `/etc/network/interfaces` stanza:
 
-All gateways are planned to be hosted by OPNsense on PVE-01.
+```text
+auto vmbr1
+iface vmbr1 inet manual
+    bridge-ports none
+    bridge-stp off
+    bridge-fd 0
+    bridge-vlan-aware yes
+    bridge-vids 20 30 40
+```
 
-The physical Proxmox management network remains separate from VLAN 99.
+OPNsense VM 101 has two VirtIO NICs: `net0` on `vmbr0` (WAN), `net1` on `vmbr1` (trunk `20;30;40`). The trunk still has an untagged PVID 1; the parent `vtnet1` has no IPv4/IPv6 configuration, and the old LAN allow rule and anti-lockout rule are disabled. Removing residual untagged transport is pending.
 
-### Segmentation principles
+OPNsense interfaces `vlan0.20`, `vlan0.30`, `vlan0.40` share parent `vtnet1`, use 802.1Q and static IPv4, with no upstream gateway. The WAN has the only default gateway. Each Debian VM uses an access port (tag 20 or 30), not a guest-side trunk.
 
-- Workloads are assigned to security zones according to their function and trust requirements.
-- Inter-VLAN traffic must pass through an appropriate Layer 3 routing and filtering point.
-- Traffic within the same VLAN may be switched locally without traversing OPNsense.
-- Host-based or hypervisor-based security controls may therefore be necessary for same-VLAN isolation.
-- Connectivity must be explicitly authorized according to documented service requirements.
+## 5. Routing, NAT and DNS
 
-## 4. OPNsense Network Design
+Mint uses explicit routes to each internal /24 via 192.168.137.20. Workloads use their respective VLAN gateway. OPNsense automatic outbound NAT translates VLAN traffic to its WAN IP, and Mint masquerades the WAN subnet through the Wi-Fi uplink. This double NAT is a lab constraint. Administration uses routing and restrictive rules, not port forwarding.
 
-OPNsense is hosted on PVE-01 as VM 101.
+Unbound listens on port 53; both workloads resolve names through their local gateway. DNSSEC is enabled in the UI; validation of DNSSEC behavior and ACL hardening are pending. Dnsmasq also listens on 53053; dependency review is pending. The old DHCP range was identified; its removal was not independently confirmed. NTP synchronization is currently blocked for workloads and needs a central time service configuration.
 
-Current virtual interfaces:
-
-| Interface | Proxmox bridge | Planned role |
-|---|---|---|
-| `net0` | `vmbr0` | WAN |
-| `net1` | `vmbr1` | Internal VLAN trunk |
-
-The internal interface will provide connectivity to the four VLAN zones.
-
-### Planned routing behavior
-
-OPNsense will:
-
-1. Route traffic between internal VLANs.
-2. Apply stateful firewall policies.
-3. Route authorized outbound traffic towards its WAN interface.
-4. Perform outbound NAT where necessary.
-
-The WAN addressing and gateway configuration must be verified during implementation.
-
-The lab must preserve PVE-01 management access independently of OPNsense.
-
-## 5. VLAN Transport
-
-The initial architecture uses PVE-01 as the main location for VLAN segmentation.
-
-A VLAN-aware bridge is planned on `vmbr1`.
-
-The OPNsense-facing internal interface will transport the required tagged VLANs.
-
-Workload VM interfaces will be assigned to appropriate VLANs through Proxmox network configuration.
-
-No physical managed switch is required for this initial virtual segmentation.
-
-Extending the VLANs to PVE-02 is not part of the initial design.
+The runtime routes on Mint were removed at session shutdown; their persistence is pending. The packet path for outbound traffic is workload → VLAN → OPNsense → WAN/management subnet → Mint → Wi-Fi → Internet. Double NAT is acceptable for the initial outbound-only lab but complicates inbound access and troubleshooting. Internet access must not imply unrestricted access to management services. PVE-02 outbound routing and filtering remain to be designed.
 
 ## 6. PVE-02 Networking — Planned
 
@@ -141,87 +122,77 @@ The final design must define the exact routing path between PVE-01 and PVE-02 wi
 - Ensure workload Internet access is controlled.
 - Document any required NAT or static routes.
 
-## 7. Internet Connectivity
+## 7. Traffic policy
 
-The target traffic flow for PVE-01 workloads is:
+### Current S03 IPv4 policy
+
+| Source | Destination | Policy / status |
+|---|---|---|
+| Mint | OPNsense WAN | SSH and HTTPS permitted |
+| Mint | Two managed Debian IPs | SSH permitted |
+| SERVICES / TESTS | Own gateway | ICMP echo and TCP/UDP DNS permitted |
+| SERVICES / TESTS | Other firewall addresses, private and selected non-public networks | Blocked by configured policy; representative flows tested |
+| SERVICES / TESTS | Other VLAN | Denied by default; both directions tested |
+| SERVICES / TESTS | Destinations outside non-public alias | TCP 80/443 permitted; web access tested |
+| ADMIN | Other networks | No explicit allow policy; workload validation pending |
+| Unsolicited inbound | Internal workloads | Deny by default; no comprehensive external test claimed |
+
+Stateful replies to authorized connections are allowed. See [security.md](security.md) for rule details and test evidence. Local protection of Mint and PVE remains incomplete; the PVE firewall was disabled after a lockout and access recovery.
+
+### Future service policy — not implemented
+
+| Source role | Destination role | Intended policy |
+|---|---|---|
+| ADMIN | APP / DMZ | Selected management ports only |
+| DMZ | APP | Explicit application ports only |
+| DMZ / APP | ADMIN | Deny by default |
+| Workloads | Physical management / Mint | Deny by default, minimal explicit exceptions |
+| Internal zones | Internet | Selected outbound traffic |
+| Internet | Internal zones | Deny unsolicited inbound traffic |
+
+These roles preserve the S02 design requirements, not its superseded VLAN mapping. Exact application flows must be defined before implementation.
+
+## 8. Evidence and limits
+
+Observed `bridge vlan show` excerpt:
 
 ```text
-Internal VM
-   |
-Internal VLAN
-   |
-OPNsense
-   |
-OPNsense WAN
-   |
-192.168.137.0/24
-   |
-Linux Mint
-   |
-Upstream Wi-Fi
-   |
-Internet
+fwpr101p1         1 PVID Egress Untagged
+                  20
+                  30
+                  40
+tap120i0          20 PVID Egress Untagged
+tap130i0          30 PVID Egress Untagged
 ```
 
-Outbound NAT may occur at OPNsense and again at Linux Mint.
+OPNsense routing table contained `default 192.168.137.1 ... vtnet0` and all three connected VLAN /24s. The former 10.0.0.0/24 route was absent after cleanup. Both VMs booted with the expected IP and default gateway via Cloud-init. ARP resolution to the local gateway succeeded even before ICMP was allowed.
 
-This creates a possible double-NAT configuration.
+See [security policy and test results](security.md) and [manual deployment and recovery](deployment.md). IPv6 end-to-end security, native VLAN removal, cold boot reproducibility and independent host firewalls remain open.
 
-Double NAT is acceptable for the initial outbound-only laboratory use case, but may complicate inbound connections and troubleshooting.
+## 9. Network validation plan
 
-For PVE-02 workloads, the exact outbound route and firewall enforcement points remain to be designed.
+| Requirement | S03 status |
+|---|---|
+| PVE-01 reachable from Mint | Passed; access recovered after firewall rollback |
+| Workloads reach their own gateway | Passed for VLANs 20 and 30; VLAN 40 pending |
+| Inter-VLAN routing with explicitly authorized traffic | Passed using temporary SERVICES-to-TESTS SSH rule; rule disabled afterward |
+| Prohibited inter-VLAN flows blocked | Passed for tested ICMP and TCP flows between VLANs 20 and 30 |
+| Approved outbound web traffic | Passed on both Debian VMs |
+| Unauthorized workload access to Mint and PVE | Passed for tested IPv4 flows through OPNsense; independent host protection pending |
+| PVE-01 management independent of OPNsense | Architectural design; dedicated cold-start/shutdown test pending |
+| PVE-02 management access | Pending deployment |
+| PVE-02 access to authorized PVE-01 services | Pending deployment |
+| Packet path matches architecture | Routing, VLAN membership and NAT configuration checked; full packet capture not performed |
+| Persistence after restart | Pending |
 
-Internet access must not imply unrestricted access to the Mint host or management services.
+Record expected and observed results and relevant evidence for each future test.
 
-## 8. Initial Traffic Policy
+## 10. Open items and next steps
 
-The following table describes intended traffic permissions, not implemented firewall rules.
+**Immediate (S04):** controlled restart, verify persistence, tested automatic rollback before firewall changes, independent Proxmox and Mint firewall protection, persistent Mint routes and reproducible `lanshare` lifecycle. The last confirmed PVE firewall state was `disabled/stopped`; `lanshare` was inactive after shutdown, but Mint IPv4 forwarding remained enabled. Preserve Docker and libvirt networking.
 
-| Source | Destination | Initial policy | Reason |
-|---|---|---|---|
-| ADMIN | APP | Allow selected management ports | Administration |
-| ADMIN | DMZ | Allow selected management ports | Administration |
-| DMZ | APP | Allow explicitly required application ports | Reverse proxy to backend |
-| DMZ | ADMIN | Deny by default | Prevent lateral movement |
-| APP | ADMIN | Deny by default | Management isolation |
-| Workloads | Physical management | Deny by default | Protect hypervisors |
-| Workloads | Linux Mint host | Deny by default, minimal exceptions | Protect personal workstation |
-| Internal VLANs | Internet | Allow selected outbound traffic | Updates and dependencies |
-| Internet | Internal networks | Deny unsolicited inbound traffic | Reduce exposure |
+**Further network validation:** residual native VLAN 1, IPv6 policy, ADMIN VLAN workload tests, DNS ACL and DNSSEC validation, DHCP/Dnsmasq review, centralized NTP, secure external configuration backups.
 
-Responses to authorized connections are permitted according to the behavior of the applicable stateful firewall.
+**Future architecture:** exact PVE-02 management network and access path, L3 interconnection, final workload addressing, routing ownership and return routes, internal NAT requirements, Mint/libvirt isolation, application-specific traffic requirements and final DMZ/management addressing. Terraform and Ansible implementation remains pending.
 
-The detailed rule matrix, including source addresses, destination addresses, protocols and ports, will be defined in `security.md`.
-
-## 9. Network Validation Plan
-
-Network implementation will be considered successful only after verifying:
-
-1. PVE-01 remains reachable over `192.168.137.10/24`.
-2. A test VM can communicate with its configured VLAN gateway.
-3. Inter-VLAN traffic is routed correctly.
-4. Explicitly prohibited inter-VLAN flows are blocked.
-5. Approved outbound Internet traffic works.
-6. Unauthorized workload-initiated access to Mint is blocked.
-7. PVE-02 management remains accessible through an authorized path.
-8. PVE-02 workloads can communicate with permitted PVE-01 services.
-9. The actual path of packets matches the documented architecture.
-
-Tests must record expected results, observed results and relevant evidence.
-
-## 10. Open Design Items
-
-The following items remain unresolved and must be validated before implementation:
-
-- Exact PVE-02 management network and access method.
-- Exact PVE-01/PVE-02 Layer 3 interconnection mechanism.
-- Final PVE-02 workload addressing.
-- Routing ownership and return routes.
-- NAT requirements between internal networks.
-- Mint firewall and libvirt isolation policies.
-- OPNsense WAN addressing and gateway.
-- VLAN-aware bridge configuration and permitted VLAN tags.
-- Specific application traffic requirements.
-- Rollback procedures for network configuration changes.
-
-These open items are intentional: the architecture distinguishes approved principles from implementation details that have not yet been demonstrated.
+The S03 WAN addressing, gateway, VLAN-aware bridge and tagged VLAN allocation are implemented; they are no longer unresolved S02 design items. Remaining limitations are intentional and must not be presented as completed controls.
