@@ -1,24 +1,25 @@
-resource "proxmox_virtual_environment_vm" "test" {
-  name      = var.test_vm.name
-  node_name = var.test_vm.node_name
-  vm_id     = var.test_vm.vm_id
-  pool_id   = var.test_vm.pool_id
+resource "proxmox_virtual_environment_vm" "workloads" {
+  for_each  = var.workloads
+  name      = each.value.name
+  node_name = each.value.node_name
+  vm_id     = each.value.vm_id
+  pool_id   = each.value.pool_id
 
   description = "Managed by Terraform"
-  started     = var.test_vm.started
+  started     = each.value.started
   on_boot     = false
 
   clone {
-    vm_id = var.test_vm.template_id
+    vm_id = each.value.template_id
     full  = false
   }
 
   cpu {
-    cores = var.test_vm.cores
+    cores = each.value.cores
   }
 
   memory {
-    dedicated = var.test_vm.memory
+    dedicated = each.value.memory
   }
 
   agent {
@@ -26,22 +27,22 @@ resource "proxmox_virtual_environment_vm" "test" {
   }
 
   network_device {
-    bridge  = var.test_vm.bridge
+    bridge  = each.value.bridge
     model   = "virtio"
-    vlan_id = var.test_vm.vlan_id
+    vlan_id = each.value.vlan_id
   }
 
   initialization {
     datastore_id = "local-lvm"
 
     dns {
-      servers = [var.test_vm.gateway]
+      servers = [each.value.gateway]
     }
 
     ip_config {
       ipv4 {
-        address = var.test_vm.ipv4
-        gateway = var.test_vm.gateway
+        address = each.value.ipv4
+        gateway = each.value.gateway
       }
     }
 
@@ -50,4 +51,9 @@ resource "proxmox_virtual_environment_vm" "test" {
       keys     = [trimspace(file(pathexpand(var.ssh_public_key_path)))]
     }
   }
+}
+
+moved {
+  from = proxmox_virtual_environment_vm.test
+  to   = proxmox_virtual_environment_vm.workloads["services-01"]
 }

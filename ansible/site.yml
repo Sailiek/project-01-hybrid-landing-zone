@@ -1,6 +1,6 @@
 ---
-- name: Configure managed services
-  hosts: services
+- name: Configure managed workloads
+  hosts: all
   become: true
   gather_facts: true
 

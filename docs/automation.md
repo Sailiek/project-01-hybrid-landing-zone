@@ -5,9 +5,11 @@
 
 Validated on 19 December 2026.
 
-The automation workflow provisions a Debian workload from an existing
-Proxmox template, manages its OPNsense firewall access, exports an
-Ansible inventory and applies a reusable baseline role.
+The automation workflow provisions multiple Debian workloads from an
+existing Proxmox template, manages their OPNsense firewall access,
+generates a grouped Ansible inventory and applies a reusable baseline role.
+
+The multi-workload implementation was validated during S06.
 
 ## Validated toolchain
 
@@ -57,7 +59,20 @@ It must not be created again or destroyed.
 
 ## Terraform
 
-The Proxmox provider manages the workload lifecycle.
+The Proxmox provider manages workload lifecycles using a map of objects
+and `for_each`. Each workload has a stable logical identifier.
+
+Adding a workload requires updating the workload map, rather than
+duplicating resource definitions. The same configuration drives VM
+provisioning, firewall alias membership and Ansible inventory generation.
+
+Variable validation enforces unique managed VM IDs and IPv4 addresses,
+and restricts workloads to VLANs 20 and 30.
+
+These checks do not detect conflicts with resources outside Terraform.
+
+The original VM was migrated to its new resource address using a
+`moved` block, without recreating or modifying the physical VM.
 The OPNsense provider manages the existing LAB_WORKLOADS alias.
 
 Configuration includes:
@@ -72,7 +87,20 @@ Configuration includes:
 
 A local state backend is currently used.
 
+## Managed workloads
+
+| Workload | VMID | VLAN | IPv4 address | Ansible group |
+|---|---:|---:|---|---|
+| services-01 | 140 | 20 | 192.168.20.140/24 | services |
+| tests-01 | 150 | 30 | 192.168.30.150/24 | tests |
+
+Both workloads use one vCPU and 1024 MiB of RAM.
+
 ## Ansible
+
+The generated inventory groups workloads according to their declared
+Ansible group. The shared baseline targets all hosts in this dedicated
+inventory.
 
 The baseline role validates the operating system, installs required
 packages and enables auditd.
@@ -116,9 +144,32 @@ ansible-playbook \
 | Ansible idempotence (changed=0) | PASS |
 | Ansible reconfiguration after VM replacement | PASS |
 
-The VM replacement operation completed in approximately 33 seconds.
+During S05, the VM replacement operation completed in approximately 33 seconds.
 Cloud-init completed in approximately 185 seconds, including package
 upgrades.
+
+## Multi-workload validation (S06)
+
+| Test | Result |
+|---|---|
+| Terraform state address migration | PASS |
+| Migration without VM recreation | PASS |
+| Second workload provisioning | PASS |
+| Dynamic firewall alias extension | PASS |
+| Preservation of existing alias entries | PASS |
+| Dynamic Ansible inventory grouping | PASS |
+| SSH host key verification | PASS |
+| Baseline configuration on both workloads | PASS |
+| Second Ansible execution (changed=0) | PASS |
+| auditd active on both workloads | PASS |
+| DNS resolution and IPv4 HTTPS connectivity | PASS |
+| Inter-VLAN SSH isolation in both directions | PASS |
+| Management API isolation from both workloads | PASS |
+| Terraform convergence after deployment | PASS |
+
+The second workload was provisioned in approximately 29 seconds.
+The reviewed deployment plan contained one creation, one modification
+and no destruction.
 
 ## Security and limitations
 
@@ -141,4 +192,14 @@ configuration remain bootstrap dependencies.
 Remote state, centralized secret management, automated template
 maintenance and comprehensive automated testing remain future work.
 
-This workflow has been validated on one Terraform-managed Debian VM.
+The workflow has been validated on two Terraform-managed Debian VMs
+across distinct VLANs on a single Proxmox hypervisor.
+
+A local Fish helper can load API credentials into the Terraform process
+without keeping them in the global shell environment. The helper and
+credentials are maintained outside this repository. Local credential
+files must have restrictive permissions; they are not an encrypted vault.
+
+The network validation covers the tested IPv4 flows. Comprehensive
+IPv6 testing, automated regression testing and multi-hypervisor
+deployment remain outside the current validation scope.

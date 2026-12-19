@@ -16,7 +16,7 @@ OPNsense, Terraform, Cloud-init and Ansible.
   OPNsense routing and firewall.
 - Restricted host management and controlled network connectivity.
 - Local modular network lifecycle with idempotent start/stop.
-- Terraform-based Debian VM provisioning from an existing template.
+- Declarative multi-workload Debian VM provisioning from an existing template.
 - Automated OPNsense firewall alias management.
 - TLS-verified API access with dedicated, restricted identities.
 - Ansible inventory exported from Terraform outputs.
@@ -25,7 +25,7 @@ OPNsense, Terraform, Cloud-init and Ansible.
 
 ## Automation workflow
 
-Terraform provisions the workload and manages its firewall access.
+Terraform provisions multiple workloads and automatically manages their firewall access.
 Cloud-init configures networking and SSH access.
 Ansible consumes the generated inventory and applies a reusable
 system configuration role.

@@ -3,7 +3,7 @@
 **Project:** P1 — Automated Hybrid Landing Zone
 **Architecture baseline:** S02 design, updated by S03–S04 implementation.
 
-Status: manually implemented in S03 (28 November 2026), hardened and lifecycle-tested in S04 (3 December 2026). This is a network foundation, not a completed automated landing zone. Terraform and Ansible automation has been validated for one managed workload. The second hypervisor, DMZ and production-grade management isolation are not yet delivered.
+Status: manually implemented in S03 (28 November 2026), hardened and lifecycle-tested in S04 (3 December 2026). This is a network foundation, not a completed automated landing zone. Terraform and Ansible automation has been validated for two managed workloads across VLANs 20 and 30 (S06, 19 December 2026). The second hypervisor, DMZ and production-grade management isolation are not yet delivered.
 
 ## 1. Purpose and scope
 

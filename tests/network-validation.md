@@ -53,3 +53,22 @@ VMs shut down cleanly, network lifecycle stopped; PVE rebooted first, Mint secon
 ## Coverage limits
 
 No exhaustive firewall verification, automated suite, external-source unsolicited traffic test, full IPv6 test, ADMIN VM test, post-reboot workload regression or full KVM guest regression. PVE console functionality and direct negative probes from OPNsense after S04 remain to be checked. Conflict recovery was tested before NAT installation, not at every possible failure point or after abrupt termination. Private backups exist locally; external restoration is pending.
+
+## S06 — Multi-workload validation (19 December 2026)
+
+| Source | Destination | Protocol | Expected | Observed |
+|---|---|---|---|---|
+| Admin workstation | VM 140 | SSH | Allow | PASS |
+| Admin workstation | VM 150 | SSH | Allow | PASS |
+| VM 140 | Internet | IPv4 HTTPS | Allow | HTTP 200 |
+| VM 150 | Internet | IPv4 HTTPS | Allow | HTTP 200 |
+| VM 140 | VM 150 | TCP/22 | Block | Timeout (124) |
+| VM 150 | VM 140 | TCP/22 | Block | Timeout (124) |
+| VM 140 | Proxmox management API | TCP/8006 | Block | Timeout (124) |
+| VM 150 | Proxmox management API | TCP/8006 | Block | Timeout (124) |
+
+Both workloads successfully resolved DNS names and received the Ansible
+baseline. The second Ansible execution reported no changes.
+
+These results demonstrate the tested flows, not exhaustive network
+security or IPv6 connectivity.

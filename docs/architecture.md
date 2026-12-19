@@ -242,7 +242,7 @@ Services may be activated on demand to reduce resource usage.
 
 Delivered: initial VLAN segmentation, two Debian validation workloads, restricted management, host-level IPv4 protections, manually invoked network lifecycle and tested rollback scenarios. Host configuration and network lifecycle were checked after sequential physical host restarts.
 
-Pending: PVE-02 and controlled L3 interconnection, extension of Terraform and Ansible automation beyond the validated workload, automated regression tests, full IPv6 and native VLAN review, ADMIN workload, complete libvirt guest regression, workload revalidation after reboot, external backup/recovery. See [validation record](../tests/network-validation.md) for precise coverage. No full landing zone deployment or production security assurance is claimed.
+Pending: PVE-02 and controlled L3 interconnection, automated regression tests, full IPv6 and native VLAN review, ADMIN workload, complete libvirt guest regression, workload revalidation after reboot, external backup/recovery. See [validation record](../tests/network-validation.md) for precise coverage. No full landing zone deployment or production security assurance is claimed.
 
 ## 9. Related Documentation
 

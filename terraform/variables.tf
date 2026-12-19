@@ -3,10 +3,10 @@ variable "proxmox_endpoint" {
   type        = string
 }
 
-variable "test_vm" {
-  description = "Terraform-managed test VM configuration"
+variable "workloads" {
+  description = "Terraform-managed workloads"
 
-  type = object({
+  type = map(object({
     vm_id       = number
     name        = string
     node_name   = string
@@ -19,7 +19,32 @@ variable "test_vm" {
     cores       = number
     memory      = number
     started     = bool
-  })
+    group       = string
+  }))
+  validation {
+    condition = length(distinct([
+      for w in values(var.workloads) : w.vm_id
+    ])) == length(var.workloads)
+
+    error_message = "Workload VM IDs must be unique."
+  }
+
+  validation {
+    condition = length(distinct([
+      for w in values(var.workloads) : split("/", w.ipv4)[0]
+    ])) == length(var.workloads)
+
+    error_message = "Workload IP addresses must be unique."
+  }
+
+  validation {
+    condition = alltrue([
+      for w in values(var.workloads) :
+      contains([20, 30], w.vlan_id)
+    ])
+
+    error_message = "Workload VLAN must be 20 or 30."
+  }
 }
 
 variable "ssh_public_key_path" {

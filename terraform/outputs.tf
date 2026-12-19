@@ -2,18 +2,24 @@ output "proxmox_nodes" {
   description = "Available Proxmox nodes"
   value       = data.proxmox_virtual_environment_nodes.available.names
 }
+
+
 output "ansible_inventory" {
   description = "Ansible inventory for managed workloads"
 
   value = {
     all = {
       children = {
-        services = {
+        for group in toset([
+          for workload in values(var.workloads) :
+          workload.group
+          ]) : group => {
           hosts = {
-            (proxmox_virtual_environment_vm.test.name) = {
-              ansible_host = split("/", var.test_vm.ipv4)[0]
+            for key, vm in proxmox_virtual_environment_vm.workloads :
+            vm.name => {
+              ansible_host = split("/", var.workloads[key].ipv4)[0]
               ansible_user = "labadmin"
-            }
+            } if var.workloads[key].group == group
           }
         }
       }
