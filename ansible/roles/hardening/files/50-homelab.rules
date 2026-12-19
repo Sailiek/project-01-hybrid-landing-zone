@@ -1,0 +1,16 @@
+# SSH configuration
+-w /etc/ssh/sshd_config -p wa -k homelab_ssh
+-w /etc/ssh/sshd_config.d/ -p wa -k homelab_ssh
+
+# Network security
+-w /etc/nftables.conf -p wa -k homelab_firewall
+
+# Identity management
+-w /etc/passwd -p wa -k homelab_identity
+-w /etc/group -p wa -k homelab_identity
+-w /etc/shadow -p wa -k homelab_identity
+-w /etc/gshadow -p wa -k homelab_identity
+
+# Privilege management
+-w /etc/sudoers -p wa -k homelab_privilege
+-w /etc/sudoers.d/ -p wa -k homelab_privilege

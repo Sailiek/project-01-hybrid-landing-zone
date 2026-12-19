@@ -85,7 +85,7 @@ OPNsense interfaces `vlan0.20`, `vlan0.30`, `vlan0.40` share parent `vtnet1`, us
 
 Mint uses explicit routes to each internal /24 via 192.168.137.20. Workloads use their respective VLAN gateway. OPNsense automatic outbound NAT translates VLAN traffic to its WAN IP, and Mint masquerades the WAN subnet through the Wi-Fi uplink. This double NAT is a lab constraint. Administration uses routing and restrictive rules, not port forwarding.
 
-Unbound listens on port 53; both workloads resolve names through their local gateway. DNSSEC is enabled in the UI; validation of DNSSEC behavior and ACL hardening are pending. Dnsmasq also listens on 53053; dependency review is pending. The old DHCP range was identified; its removal was not independently confirmed. NTP synchronization is currently blocked for workloads and needs a central time service configuration.
+Unbound listens on port 53; both workloads resolve names through their local gateway. DNSSEC is enabled in the UI; validation of DNSSEC behavior and ACL hardening are pending. Dnsmasq also listens on 53053; dependency review is pending. The old DHCP range was identified; its removal was not independently confirmed. Since S07, workloads synchronize with OPNsense through their local VLAN gateway using UDP/123.
 
 Mint routes are deliberately runtime-only: the local orchestrator recreates them on demand via OPNsense WAN and removes them on stop. IPv4 forwarding and restrictive boot-time guard configuration persist; NAT and lab routes do not. Double start/stop and a route-conflict rollback were tested. The packet path for outbound traffic is workload → VLAN → OPNsense → WAN/management subnet → Mint → Wi-Fi → Internet. Double NAT is acceptable for the initial outbound-only lab but complicates inbound access and troubleshooting. Internet access must not imply unrestricted access to management services. PVE-02 outbound routing and filtering remain to be designed.
 
@@ -130,7 +130,7 @@ The final design must define the exact routing path between PVE-01 and PVE-02 wi
 |---|---|---|
 | Mint | OPNsense WAN | SSH and HTTPS permitted |
 | Mint | Two managed Debian IPs | SSH permitted |
-| SERVICES / TESTS | Own gateway | ICMP echo and TCP/UDP DNS permitted |
+| SERVICES / TESTS | Own gateway | ICMP echo, TCP/UDP DNS and UDP/123 NTP permitted |
 | SERVICES / TESTS | Other firewall addresses, private and selected non-public networks | Blocked by configured policy; representative flows tested |
 | SERVICES / TESTS | Other VLAN | Denied by default; both directions tested |
 | SERVICES / TESTS | Destinations outside non-public alias | TCP 80/443 permitted; web access tested |
@@ -191,7 +191,7 @@ Record expected and observed results and relevant evidence for each future test.
 
 **S04 delivered:** tested timed PVE rollback, host management firewall, persistent Mint input and forwarding guards, manually activated route/NAT lifecycle, conflict rollback, Docker connectivity and host restart checks. See [validation](../tests/network-validation.md). Full KVM guest and console regression remain pending.
 
-**Further network validation:** residual native VLAN 1, IPv6 policy, ADMIN VLAN workload tests, DNS ACL and DNSSEC validation, DHCP/Dnsmasq review, centralized NTP, secure external configuration backups.
+**Further network validation:** residual native VLAN 1, IPv6 policy, ADMIN VLAN workload tests, DNS ACL and DNSSEC validation, DHCP/Dnsmasq review, secure external configuration backups.
 
 **Future architecture:** exact PVE-02 management network and access path, L3 interconnection, final workload addressing, routing ownership and return routes, internal NAT requirements, Mint/libvirt isolation, application-specific traffic requirements and final DMZ/management addressing. The initial Terraform and Ansible workflow is implemented and validated; see automation.md for coverage and remaining limitations.
 

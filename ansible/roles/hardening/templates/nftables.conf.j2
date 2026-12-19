@@ -1,0 +1,45 @@
+#!/usr/sbin/nft -f
+
+# Managed by Ansible - Homelab workload firewall
+
+table inet homelab_workload
+flush table inet homelab_workload
+
+table inet homelab_workload {
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        iifname "lo" accept
+
+        ct state invalid counter drop
+        ct state established,related accept
+
+        ip saddr {{ hardening_admin_ipv4 }} tcp dport 22 counter accept
+
+        ip protocol icmp icmp type {
+            destination-unreachable,
+            time-exceeded,
+            parameter-problem
+        } accept
+
+        icmpv6 type {
+            destination-unreachable,
+            packet-too-big,
+            time-exceeded,
+            parameter-problem,
+            nd-neighbor-solicit,
+            nd-neighbor-advert,
+            nd-router-advert
+        } accept
+
+        counter drop
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}

@@ -1,0 +1,90 @@
+---
+- name: Deploy SSH hardening configuration
+  ansible.builtin.copy:
+    src: 00-homelab-hardening.conf
+    dest: /etc/ssh/sshd_config.d/00-homelab-hardening.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload SSH
+
+- name: Validate complete SSH configuration
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+
+- name: Read effective SSH configuration
+  ansible.builtin.command: /usr/sbin/sshd -T
+  register: hardening_sshd_effective
+  changed_when: false
+
+- name: Verify effective SSH security policy
+  ansible.builtin.assert:
+    that:
+      - item in hardening_sshd_effective.stdout_lines
+    quiet: true
+  loop:
+    - permitrootlogin no
+    - pubkeyauthentication yes
+    - passwordauthentication no
+    - kbdinteractiveauthentication no
+    - permitemptypasswords no
+    - maxauthtries 4
+    - x11forwarding no
+    - allowtcpforwarding no
+    - allowagentforwarding no
+    - permittunnel no
+
+- name: Install nftables
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: Deploy workload firewall configuration
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+    validate: /usr/sbin/nft -c -f %s
+  notify: Reload nftables
+
+- name: Enable and start workload firewall
+  ansible.builtin.service:
+    name: nftables
+    enabled: true
+    state: started
+- name: Deploy workload audit rules
+  ansible.builtin.copy:
+    src: 50-homelab.rules
+    dest: /etc/audit/rules.d/50-homelab.rules
+    owner: root
+    group: root
+    mode: '0640'
+  notify: Load audit rules
+
+- name: Ensure timesyncd configuration directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/timesyncd.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Configure centralized NTP server
+  ansible.builtin.template:
+    src: timesyncd.conf.j2
+    dest: /etc/systemd/timesyncd.conf.d/50-homelab.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart time synchronization
+
+- name: Enable time synchronization service
+  ansible.builtin.service:
+    name: systemd-timesyncd
+    enabled: true
+    state: started

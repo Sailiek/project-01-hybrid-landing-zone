@@ -7,7 +7,7 @@ Validated on 19 December 2026.
 
 The automation workflow provisions multiple Debian workloads from an
 existing Proxmox template, manages their OPNsense firewall access,
-generates a grouped Ansible inventory and applies a reusable baseline role.
+generates a grouped Ansible inventory and applies reusable baseline and hardening roles.
 
 The multi-workload implementation was validated during S06.
 
@@ -203,3 +203,21 @@ files must have restrictive permissions; they are not an encrypted vault.
 The network validation covers the tested IPv4 flows. Comprehensive
 IPv6 testing, automated regression testing and multi-hypervisor
 deployment remain outside the current validation scope.
+
+## S07 — Reusable hardening role
+
+The hardening role extends the Debian baseline with:
+
+- Validated SSH configuration and conditional service reload.
+- Templated nftables policy with configurable administration address.
+- Persistent and targeted auditd rules.
+- Gateway-based NTP configuration.
+
+The initial SSH and firewall deployments were tested on the SERVICES
+workload before being applied to the TESTS workload.
+
+Handlers apply configuration changes only when the corresponding
+managed files change.
+
+A subsequent full Ansible execution completed with zero changes
+and zero failures on both managed workloads.

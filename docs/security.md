@@ -74,7 +74,32 @@ IPv4 forwarding persists for Docker/libvirt; NAT is not a security policy. Compa
 - IPv6 link-local addresses remain on PVE bridges; full IPv6, native VLAN 1, ADMIN, anti-spoofing and management/WAN separation require review.
 - PVE root key-only SSH remains; web/VM console functionality beyond sampled HTTPS access and direct negative tests from OPNsense after S04 are not fully retested.
 - Host recovery requires external backups and an independent recovery path; abrupt process termination and late partial failures of the workstation orchestrator are not tested.
-- DNS ACL/DNSSEC, DHCP/Dnsmasq, NTP, and full KVM guest and workload post-reboot regression remain pending.
+- DNS ACL/DNSSEC, DHCP/Dnsmasq, full KVM guest and comprehensive workload post-reboot regression remain pending.
 - Fixed interface names and Docker-chain compatibility are local constraints. No stock ruleset flush; no claim of production-grade security.
 
 See [ADR-002](decisions/ADR-002-network-security.md) and [S04 validation](../tests/network-validation.md).
+
+## S07 — Automated workload hardening
+
+Both Terraform-managed Debian workloads receive a shared security
+configuration through the Ansible hardening role.
+
+- SSH: public-key authentication only, root login disabled,
+  forwarding disabled and authentication attempts limited.
+- nftables: default-deny input and forwarding, with SSH permitted
+  from the administration workstation (192.168.137.1).
+- IPv4 and IPv6 filtering through an inet firewall table.
+- Targeted auditd rules for SSH, firewall, identity and privilege
+  configuration changes.
+- Centralized NTP synchronization through the local OPNsense gateway.
+
+Firewall changes were deployed using a canary approach and a timed
+rollback mechanism. Dedicated workload filtering complements
+OPNsense segmentation by protecting against intra-VLAN connections.
+
+The current policy retains outbound allow at workload level;
+inter-network and Internet filtering remain the responsibility
+of OPNsense.
+
+Full IPv6 end-to-end validation and automatic remediation of
+runtime firewall rule drift remain outside the validated scope.

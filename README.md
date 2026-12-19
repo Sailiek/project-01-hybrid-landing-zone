@@ -20,7 +20,7 @@ OPNsense, Terraform, Cloud-init and Ansible.
 - Automated OPNsense firewall alias management.
 - TLS-verified API access with dedicated, restricted identities.
 - Ansible inventory exported from Terraform outputs.
-- Automated baseline configuration, including auditd.
+- Automated Debian baseline and workload hardening, including SSH, nftables, auditd rules and centralized NTP.
 - Validated VM destruction, recreation and reconfiguration.
 
 ## Automation workflow

@@ -1,0 +1,18 @@
+---
+- name: Reload SSH
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded
+
+- name: Reload nftables
+  ansible.builtin.service:
+    name: nftables
+    state: reloaded
+
+- name: Load audit rules
+  ansible.builtin.command: /usr/sbin/augenrules --load
+
+- name: Restart time synchronization
+  ansible.builtin.service:
+    name: systemd-timesyncd
+    state: restarted
