@@ -1,0 +1,21 @@
+---
+- name: Ensure the target runs Debian
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == "Debian"
+
+- name: Install baseline packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - auditd
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable and start the audit service
+  ansible.builtin.service:
+    name: auditd
+    enabled: true
+    state: started

@@ -1,0 +1,19 @@
+proxmox_endpoint  = "https://192.168.137.10:8006/"
+opnsense_endpoint = "https://opnsense.internal"
+
+test_vm = {
+  vm_id       = 140
+  name        = "vm-tf-services-01"
+  node_name   = "proxmox"
+  template_id = 9000
+  pool_id     = "homelab-tf"
+  bridge      = "vmbr1"
+  vlan_id     = 20
+  ipv4        = "192.168.20.140/24"
+  gateway     = "192.168.20.1"
+  cores       = 1
+  memory      = 1024
+  started     = true
+}
+
+ssh_public_key_path = "~/.ssh/keys/homelab_workloads_ed25519.pub"

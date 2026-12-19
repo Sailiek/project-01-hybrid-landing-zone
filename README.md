@@ -1,6 +1,7 @@
 # Automated Hybrid Landing Zone
 
-A security-focused homelab foundation based on Proxmox VE, OPNsense and Cloud-init, progressively moving toward Terraform and Ansible automation.
+A security-focused homelab foundation combining Proxmox VE,
+OPNsense, Terraform, Cloud-init and Ansible.
 
 ## Objectives
 
@@ -11,10 +12,23 @@ A security-focused homelab foundation based on Proxmox VE, OPNsense and Cloud-in
 
 ## Current implementation
 
-- Physical Proxmox hypervisor, VLAN-aware bridge, OPNsense routing and firewall, two Debian validation workloads.
-- Restricted host management, independent workstation input and forwarding policies, controlled outbound connectivity.
-- Local modular network lifecycle: on-demand routes/NAT, default isolation at boot, idempotent start/stop and tested conflict recovery.
-- Timed firewall recovery and host restart validation, with representative positive and negative network tests.
+- Physical Proxmox hypervisor, VLAN-aware networking and
+  OPNsense routing and firewall.
+- Restricted host management and controlled network connectivity.
+- Local modular network lifecycle with idempotent start/stop.
+- Terraform-based Debian VM provisioning from an existing template.
+- Automated OPNsense firewall alias management.
+- TLS-verified API access with dedicated, restricted identities.
+- Ansible inventory exported from Terraform outputs.
+- Automated baseline configuration, including auditd.
+- Validated VM destruction, recreation and reconfiguration.
+
+## Automation workflow
+
+Terraform provisions the workload and manages its firewall access.
+Cloud-init configures networking and SSH access.
+Ansible consumes the generated inventory and applies a reusable
+system configuration role.
 
 ## Documentation
 
@@ -22,13 +36,25 @@ A security-focused homelab foundation based on Proxmox VE, OPNsense and Cloud-in
 - [Network](docs/network.md)
 - [Security](docs/security.md)
 - [Manual deployment and recovery](docs/deployment.md)
+- [Infrastructure automation](docs/automation.md)
 - [ADR-001 — Hypervisor topology](docs/decisions/ADR-001-hypervisor-topology.md)
 - [ADR-002 — Network security and lifecycle](docs/decisions/ADR-002-network-security.md)
 - [Network validation](tests/network-validation.md)
 
 ## Project status
 
-PVE-01 network foundation implemented and manually validated (S04, 3 December 2026). Terraform, Ansible, PVE-02 and automated test suite are planned, not delivered. Local machine-specific scripts and raw configurations are private; this repository currently documents the design, operational workflow and observed results, not a turnkey deployment. See the validation record for coverage and remaining limitations.
+The PVE-01 network foundation and the first end-to-end automation
+workflow have been implemented and validated.
+
+Terraform provisioning, firewall management and Ansible configuration
+were tested successfully on a Debian workload, including a complete
+rebuild and repeated idempotence checks.
+
+The second hypervisor, full infrastructure bootstrap and automated
+validation suite remain planned.
+
+Secrets, Terraform state and machine-specific configurations
+are kept outside public version control.
 
 ## Portfolio
 

@@ -25,3 +25,4 @@ __pycache__/
 
 # Local files
 .DS_Store
+ansible/inventory.generated.json

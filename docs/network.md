@@ -3,7 +3,7 @@
 **Project:** P1 — Automated Hybrid Landing Zone
 **Architecture baseline:** S02 design, updated by S03–S04 implementation.
 
-Status: manually implemented in S03 (28 November 2026), hardened and lifecycle-tested in S04 (3 December 2026). This is a network foundation, not a completed automated landing zone. Terraform, Ansible, the second hypervisor, DMZ and production-grade management isolation are not yet delivered.
+Status: manually implemented in S03 (28 November 2026), hardened and lifecycle-tested in S04 (3 December 2026). This is a network foundation, not a completed automated landing zone. Terraform and Ansible automation has been validated for one managed workload. The second hypervisor, DMZ and production-grade management isolation are not yet delivered.
 
 ## 1. Purpose and scope
 
@@ -193,6 +193,6 @@ Record expected and observed results and relevant evidence for each future test.
 
 **Further network validation:** residual native VLAN 1, IPv6 policy, ADMIN VLAN workload tests, DNS ACL and DNSSEC validation, DHCP/Dnsmasq review, centralized NTP, secure external configuration backups.
 
-**Future architecture:** exact PVE-02 management network and access path, L3 interconnection, final workload addressing, routing ownership and return routes, internal NAT requirements, Mint/libvirt isolation, application-specific traffic requirements and final DMZ/management addressing. Terraform and Ansible implementation remains pending.
+**Future architecture:** exact PVE-02 management network and access path, L3 interconnection, final workload addressing, routing ownership and return routes, internal NAT requirements, Mint/libvirt isolation, application-specific traffic requirements and final DMZ/management addressing. The initial Terraform and Ansible workflow is implemented and validated; see automation.md for coverage and remaining limitations.
 
 The S03 WAN addressing, gateway, VLAN-aware bridge and tagged VLAN allocation are implemented; they are no longer unresolved S02 design items. Remaining limitations are intentional and must not be presented as completed controls.
