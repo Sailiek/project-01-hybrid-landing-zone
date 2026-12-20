@@ -119,6 +119,23 @@ and ruleset verification.
 | Ansible idempotence on both workloads | PASS — 15 tasks, 0 changes each |
 | Backup XML and JSON validation | PASS |
 | Backup SHA-256 verification | PASS — 10 files |
-| Physical poweroff through the new wrapper | Pending S09 |
+| Physical poweroff through the new wrapper | PASS — S09 |
 | Forced failure-path test of the new wrapper | Not performed |
 | Full disaster recovery restoration | Not performed |
+
+## S09 — Final release validation (20 December 2026)
+
+| Test | Result |
+|---|---|
+| Terraform formatting and validation | PASS |
+| Ansible playbook syntax | PASS |
+| Shutdown wrapper Python syntax | PASS |
+| Local README and diagram links | PASS |
+| Independent static repository audit | 0 P0, 5 P1 addressed |
+| Graceful shutdown of VMs 140 and 150 | PASS |
+| OPNsense stopped last | PASS |
+| No remaining active guests | PASS |
+| Physical PVE-01 poweroff confirmed | PASS |
+| Mint network lifecycle stopped | PASS |
+| Lab networking returned to isolated mode | PASS |
+| Lab routes removed | PASS — 0/3 configured |

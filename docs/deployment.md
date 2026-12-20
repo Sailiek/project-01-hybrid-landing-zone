@@ -90,6 +90,21 @@ Supported operations:
 - --guests-only: gracefully stop guests without powering off PVE.
 - --poweroff: power off PVE only when all guests are stopped.
 
+### Operational scope and safety
+
+This script is a node-wide shutdown utility intended for a dedicated
+Proxmox homelab node. It operates on all active local QEMU and LXC
+guests, not only Terraform-managed workloads.
+
+Before execution:
+
+- Inspect active guests using `--check`.
+- Confirm that every active guest can be safely stopped.
+- Verify that VMID 101 corresponds to the OPNsense appliance.
+- Ensure no concurrent administrative or provisioning operation is running.
+
+The `--guests-only` mode has the same node-wide guest scope.
+
 Workloads are stopped before OPNsense. Forced guest shutdown is
 disabled. Errors or remaining active guests abort the procedure.
 

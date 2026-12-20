@@ -4,7 +4,7 @@ Status: initial IPv4 policy implemented on 28 November 2026; independent host co
 
 ## Administration
 
-- Mint (192.168.137.1/32) can initiate TCP 22 and 443 to OPNsense WAN and TCP 22 to the two managed workload IPs only. `LAB_WORKLOADS` contains 192.168.20.10 and 192.168.30.10, not whole subnets.
+- Mint (192.168.137.1/32) can initiate TCP 22 and 443 to OPNsense WAN and TCP 22 to workload IPs listed in `LAB_WORKLOADS` only. Terraform manages this alias, retaining the two historical addresses (192.168.20.10 and 192.168.30.10) and adding the declared workloads (192.168.20.140 and 192.168.30.150 in the current lab), not whole subnets.
 - OPNsense uses `labadmin`, a dedicated ED25519 client key, root SSH disabled, password SSH disabled, sudo elevation. Debian uses `labadmin`, a workload key, root/password/keyboard-interactive SSH disabled. Proxmox retains root SSH with public-key authentication only. Dedicated keys are kept on the workstation; private keys and raw appliance configuration are never published.
 - The initial OPNsense GUI was reached using a temporary address on the hypervisor and loopback-bound SSH port forwarding. The temporary route/address and tunnel were removed after direct access was tested.
 - WAN uses RFC1918 addressing, so private-network automatic WAN blocking must be disabled; explicit inbound policy remains restrictive. Prior permissive WAN and floating rules were disabled. No custom port redirection appeared in the active PF NAT output.
@@ -17,12 +17,13 @@ For each of SERVICES and TESTS, inbound IPv4 quick rules, in order (source = cor
 |---:|---|---|---|
 | 1 | Pass | Own interface address | ICMP echo request |
 | 2 | Pass | Own interface address | TCP/UDP 53 |
-| 3 | Block | This firewall | Any |
-| 4 | Block | NON_PUBLIC_NETWORKS | Any |
-| 5 | Pass | NOT NON_PUBLIC_NETWORKS | TCP WEB_PORTS |
-| 6 | Implicit deny | Any | Any |
+| 3 | Pass | Own interface address | UDP 123 (NTP, added in S07) |
+| 4 | Block | This firewall | Any |
+| 5 | Block | NON_PUBLIC_NETWORKS | Any |
+| 6 | Pass | NOT NON_PUBLIC_NETWORKS | TCP WEB_PORTS |
+| 7 | Implicit deny | Any | Any |
 
-Logging enabled for custom rules. `WEB_PORTS`: 80, 443. `PRIVATE_NETWORKS`: 10/8, 172.16/12, 192.168/16. `NON_PUBLIC_NETWORKS`: PRIVATE_NETWORKS, WAN network, 0/8, 100.64/10, 127/8, 169.254/16, 224/4, 240/4. This list is deliberately not exhaustive; it does not guarantee every permitted destination is globally routable. No new ADMIN rule was added. This is port/IP filtering, not application-aware filtering; DoH and tunneling over permitted ports remain possible.
+Logging is enabled selectively on custom rules. `WEB_PORTS`: 80, 443. `PRIVATE_NETWORKS`: 10/8, 172.16/12, 192.168/16. `NON_PUBLIC_NETWORKS`: PRIVATE_NETWORKS, WAN network, 0/8, 100.64/10, 127/8, 169.254/16, 224/4, 240/4. This list is deliberately not exhaustive; it does not guarantee every permitted destination is globally routable. No new ADMIN rule was added. This is port/IP filtering, not application-aware filtering; DoH and tunneling over permitted ports remain possible.
 
 ## S03 validation record (historical)
 

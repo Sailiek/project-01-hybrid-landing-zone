@@ -32,6 +32,20 @@ The multi-workload implementation was validated during S06.
 - Trusted TLS certificates and verified SSH host keys.
 - Dedicated workload SSH key pair.
 
+### Debian template requirements
+
+The source template must provide:
+
+- Debian with Cloud-init and a functional QEMU Guest Agent.
+- Python 3 available at `/usr/bin/python3`.
+- OpenSSH server with a functional public-key authentication configuration.
+- A Cloud-init administration user with working sudo privileges.
+- An unattended privilege escalation configuration for the current automation workflow.
+- Systemd and the `systemd-timesyncd` package.
+
+The NTP service is configured by the hardening role but its package
+is currently a template prerequisite.
+
 API credentials are injected through environment variables:
 
 - PROXMOX_VE_API_TOKEN
@@ -52,7 +66,8 @@ Secrets, private keys, state and saved plans must not be committed.
 6. Review and apply the Terraform plan.
 7. Wait for Cloud-init to complete and verify the SSH host key.
 8. Export the Ansible inventory.
-9. Execute the Ansible baseline playbook.
+9. Review the Ansible administration address and template prerequisites.
+10. Apply the baseline and hardening roles using the safe deployment procedure below.
 
 The existing firewall alias must be imported using its actual UUID.
 It must not be created again or destroyed.
@@ -115,7 +130,30 @@ terraform -chdir=terraform output -json ansible_inventory \
 Install the Python dependencies in a dedicated virtual environment
 using ansible/requirements.txt.
 
-Run the playbook:
+### Safe first deployment
+
+Before applying hardening in a new environment:
+
+1. Verify the administration source IPv4 address as observed by the workload.
+2. Adapt `hardening_admin_ipv4` in `ansible/group_vars/all.yml`.
+3. Confirm SSH authentication and sudo privileges.
+4. Ensure an independent recovery path, such as the Proxmox console.
+5. Preserve the known-good firewall configuration and prepare a timed rollback
+   before applying firewall changes.
+6. Apply the playbook to one canary workload first using `--limit services`
+   in the current inventory.
+7. Verify the active firewall rules and establish a new SSH connection
+   before cancelling the rollback.
+8. Apply the configuration to the remaining workloads.
+
+An existing SSH connection may survive a firewall misconfiguration
+because established connections are permitted. A fresh SSH connection
+is therefore required to validate continued administrative access.
+
+The timed rollback is an explicit operational safeguard and is not
+automatically scheduled by the Ansible role.
+
+After successful canary validation, run the full playbook:
 
 ```bash
 ansible-playbook \

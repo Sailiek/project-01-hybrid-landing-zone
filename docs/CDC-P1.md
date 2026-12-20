@@ -6,6 +6,8 @@
 
 **Version : 1.0 — Architecture cible**
 
+> Ce document conserve la vision cible initiale du projet. Le périmètre effectivement livré dans la v1.0.0 MVP est décrit dans le [README](../README.md) et la [documentation d’architecture](architecture.md).
+
 ---
 
 # 1. Vision globale du portfolio

@@ -1,8 +1,8 @@
 # Architecture — Automated Hybrid Landing Zone
 
 **Project:** P1 — Automated Hybrid Landing Zone
-**Status:** PVE-01 network foundation implemented and validated; IaC and PVE-02 pending
-**Architecture baseline:** S02 design, S03–S04 implementation
+**Status:** v1.0.0 MVP — PVE-01 network foundation and multi-workload automation implemented and validated
+**Architecture baseline:** S02 design, S03–S08 implementation and validation
 **Related decision:** [ADR-001 — Hypervisor topology and workload placement](decisions/ADR-001-hypervisor-topology.md)
 
 ## 1. Overview
@@ -17,6 +17,17 @@ The infrastructure provides the foundation for two complementary portfolio proje
 The architecture prioritizes network segmentation, automation, reproducibility, least privilege and measurable validation.
 
 The homelab is an educational environment. It is not intended to provide production-grade high availability or continuous service availability.
+
+### MVP release scope
+
+The v1.0.0 release delivers a single physical Proxmox hypervisor,
+a manually prepared network foundation, two Terraform-managed Debian
+workloads across SERVICES and TESTS VLANs, and automated configuration
+and hardening with Ansible.
+
+The ADMIN VLAN remains reserved. PVE-02, the DMZ, a dedicated bastion,
+the complete application architecture and automated infrastructure
+bootstrap are deferred beyond the MVP.
 
 ## 2. Physical Infrastructure — AS-IS
 
@@ -64,12 +75,14 @@ The physical hypervisor currently has two Linux bridges:
 
 The existing virtual machines are:
 
-| VMID | Name | Allocated RAM | Virtual disk | Current state |
+| VMID | Name | Allocated RAM | Virtual disk | Role |
 |---|---|---|---|---|
-| 101 | OPNsense | Up to 3 GiB | 50 GB | Stopped |
-| 120 | vm-services-01 | 1 GiB | 40 GB | Stopped |
-| 130 | vm-tests-01 | 1 GiB | 40 GB | Stopped |
-| 9000 | Debian template | 2 GiB configured | 40 GB | Stopped |
+| 101 | OPNsense | Up to 3 GiB | 50 GB | Firewall and router |
+| 120 | vm-services-01 | 1 GiB | 40 GB | Historical validation workload |
+| 130 | vm-tests-01 | 1 GiB | 40 GB | Historical validation workload |
+| 140 | vm-tf-services-01 | 1 GiB | Inherited from template | Terraform-managed workload |
+| 150 | vm-tf-tests-01 | 1 GiB | Inherited from template | Terraform-managed workload |
+| 9000 | Debian template | 2 GiB configured | 40 GB | Cloud-init source template |
 
 OPNsense VM 101 currently has two virtual network interfaces:
 
@@ -209,11 +222,11 @@ Traffic bypassing OPNsense must be controlled by other appropriate network or ho
 
 ## 6. Infrastructure Automation
 
-The planned responsibilities are separated as follows:
+The implemented responsibilities are separated as follows:
 
 | Component | Responsibility |
 |---|---|
-| Terraform | Provisioning VMs, virtual hardware and infrastructure resources |
+| Terraform | Provisioning workloads and managing membership of the existing OPNsense firewall alias |
 | Cloud-init | Initial guest configuration, users, SSH keys and networking |
 | Ansible | Operating system configuration, hardening and software installation |
 | OPNsense | Network routing, firewalling and segmentation |
@@ -238,11 +251,28 @@ The architecture deliberately avoids introducing unnecessary infrastructure comp
 
 Services may be activated on demand to reduce resource usage.
 
-## 8. Pending Implementation and Validation
+## 8. Implementation Status and Validation Limits
 
-Delivered: initial VLAN segmentation, two Debian validation workloads, restricted management, host-level IPv4 protections, manually invoked network lifecycle and tested rollback scenarios. Host configuration and network lifecycle were checked after sequential physical host restarts.
+Delivered:
 
-Pending: PVE-02 and controlled L3 interconnection, automated regression tests, full IPv6 and native VLAN review, ADMIN workload, complete libvirt guest regression, workload revalidation after reboot, external backup/recovery. See [validation record](../tests/network-validation.md) for precise coverage. No full landing zone deployment or production security assurance is claimed.
+- Segmented networking and independent host protections.
+- Two Terraform-managed Debian workloads across distinct VLANs.
+- Declarative provisioning and firewall alias management.
+- Dynamic Ansible inventory, baseline and hardening roles.
+- VM replacement, repeated idempotence and guest restart validation.
+- Graceful guest shutdown and private configuration recovery artifacts.
+
+Deferred or not fully validated:
+
+- PVE-02 and controlled Layer 3 interconnection.
+- DMZ, ADMIN workloads, bastion and complete application architecture.
+- Full IPv6 and native VLAN review.
+- Automated regression testing and full infrastructure bootstrap.
+- Forced shutdown failure testing and full disaster recovery.
+
+See the [validation record](../tests/network-validation.md) for precise
+test coverage. No production security certification or high-availability
+guarantee is claimed.
 
 ## 9. Related Documentation
 

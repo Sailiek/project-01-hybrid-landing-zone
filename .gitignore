@@ -2,6 +2,8 @@
 **/.terraform/
 *.tfstate
 *.tfstate.*
+*.tfplan
+*.tfplan.*
 *.tfvars
 *.tfvars.json
 crash.log
@@ -21,6 +23,8 @@ override.tf.json
 
 # Python / Ansible
 __pycache__/
+.venv/
+venv/
 *.retry
 
 # Local files

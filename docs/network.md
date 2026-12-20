@@ -124,12 +124,12 @@ The final design must define the exact routing path between PVE-01 and PVE-02 wi
 
 ## 7. Traffic policy
 
-### OPNsense IPv4 policy (S03, regression-tested in S04)
+### OPNsense IPv4 policy (S03, updated through S07)
 
 | Source | Destination | Policy / status |
 |---|---|---|
 | Mint | OPNsense WAN | SSH and HTTPS permitted |
-| Mint | Two managed Debian IPs | SSH permitted |
+| Mint | Workload IPs in LAB_WORKLOADS | SSH permitted |
 | SERVICES / TESTS | Own gateway | ICMP echo, TCP/UDP DNS and UDP/123 NTP permitted |
 | SERVICES / TESTS | Other firewall addresses, private and selected non-public networks | Blocked by configured policy; representative flows tested |
 | SERVICES / TESTS | Other VLAN | Denied by default; both directions tested |
