@@ -221,3 +221,23 @@ managed files change.
 
 A subsequent full Ansible execution completed with zero changes
 and zero failures on both managed workloads.
+
+## S08 — Infrastructure lifecycle and validation
+
+The Proxmox API requires Sys.Modify at / to configure VM startup
+and shutdown ordering. This broad privilege is deliberately not
+granted to the Terraform automation identity.
+
+Startup ordering is managed by the Proxmox administrator.
+Terraform excludes the startup attribute through ignore_changes.
+The administrator must reapply these settings after VM recreation.
+
+Terraform credentials are loaded through the local homelab-tf
+wrapper. Credentials remain outside the repository.
+
+After a complete guest shutdown and restart, Terraform reported
+no changes. Both Ansible workloads completed 15 tasks with zero
+changes, failures or unreachable hosts, validating idempotence.
+
+The dedicated workload SSH key must be explicitly selected when
+running Ansible from a new terminal session.

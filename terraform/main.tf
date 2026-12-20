@@ -9,6 +9,10 @@ resource "proxmox_virtual_environment_vm" "workloads" {
   started     = each.value.started
   on_boot     = false
 
+  lifecycle {
+    ignore_changes = [startup]
+  }
+
   clone {
     vm_id = each.value.template_id
     full  = false

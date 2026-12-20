@@ -100,3 +100,25 @@ nftables DROP counter support enforcement by the workload firewall.
 SSH and firewall deployments used canary validation. For the firewall,
 a timed rollback was scheduled and cancelled after successful access
 and ruleset verification.
+
+## S08 — Lifecycle and persistence validation
+
+| Test | Result |
+|---|---|
+| Proxmox native shutdown logs | PASS |
+| Startup ordering configured with scoped administration | PASS |
+| Active guest detection | PASS |
+| Graceful guest shutdown without forced stop | PASS |
+| OPNsense stopped after workloads | PASS |
+| Empty guest verification | PASS |
+| Guest restart and SSH connectivity | PASS |
+| SSH hardening persistence | PASS |
+| nftables and auditd persistence | PASS |
+| Local NTP synchronization after convergence | PASS |
+| Terraform no-change plan | PASS |
+| Ansible idempotence on both workloads | PASS — 15 tasks, 0 changes each |
+| Backup XML and JSON validation | PASS |
+| Backup SHA-256 verification | PASS — 10 files |
+| Physical poweroff through the new wrapper | Pending S09 |
+| Forced failure-path test of the new wrapper | Not performed |
+| Full disaster recovery restoration | Not performed |

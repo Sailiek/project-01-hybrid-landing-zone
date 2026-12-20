@@ -65,3 +65,58 @@ S04 PVE firewall is enabled/running. Before future high-risk modifications, prep
 Mint guard services start with restrictive policies; do not enable or reload a ruleset-flushing service or flush Docker/libvirt tables. Check actual nftables rules in addition to service status. If lifecycle startup fails, inspect component status, routes and tagged rules; resolve only the relevant conflict and retry. Rollback is best effort, not a guarantee under all failures.
 
 Monitor RAM and LVM-thin data/metadata; S03 pre-start observation was 3.93% data and 1.25% metadata used, not a current capacity guarantee. Full post-reboot workload and libvirt guest regression remain pending. See [validation](../tests/network-validation.md).
+
+## S08 — Safe infrastructure lifecycle
+
+The Proxmox native pve-guests service handles normal host shutdown.
+
+For additional protection, scripts/proxmox/homelab-poweroff
+provides an administrator-controlled shutdown procedure.
+
+Configure startup ordering as root on Proxmox:
+
+```bash
+qm set 101 --startup order=1,down=180
+qm set 140 --startup order=2,down=180
+qm set 150 --startup order=2,down=180
+```
+
+Install the versioned script on Proxmox with root ownership
+and mode 0750 under /usr/local/sbin/homelab-poweroff.
+
+Supported operations:
+
+- --check: inspect active guests.
+- --guests-only: gracefully stop guests without powering off PVE.
+- --poweroff: power off PVE only when all guests are stopped.
+
+Workloads are stopped before OPNsense. Forced guest shutdown is
+disabled. Errors or remaining active guests abort the procedure.
+
+Direct host shutdown commands can bypass this protection.
+Concurrent operations outside the script are not covered by its lock.
+
+## S08 — Configuration recovery checkpoint
+
+Private recovery artifacts are maintained outside Git under
+~/.config/homelab/backups/.
+
+The S08 checkpoint includes Terraform state, OPNsense XML,
+Proxmox VM configurations, network interfaces, storage settings
+and datacenter and host firewall configurations.
+
+Files are protected with restrictive permissions and checked
+against a SHA-256 manifest.
+
+Recovery sequence:
+
+1. Restore hypervisor management, storage and networking.
+2. Recover the OPNsense configuration.
+3. Rebuild the Debian template and recover Terraform state.
+4. Reconcile actual resources with Terraform before applying changes.
+5. Provision missing workloads and apply administrator lifecycle settings.
+6. Apply Ansible and validate connectivity and security controls.
+
+Guest shutdown and restart were tested successfully.
+Full disaster recovery, disk restoration and off-site backups
+remain outside the MVP validation scope.
